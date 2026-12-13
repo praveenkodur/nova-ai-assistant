@@ -79,6 +79,7 @@ class Assistant:
         uses_history = p.feature in ("qa", "create") and is_followup(p.text) and bool(self.memory.turns)
         history_fp = (self.memory.summary + "".join(t["content"] for t in self.memory.turns[-4:])) if uses_history else ""
         return make_key(f=p.feature, m=s.model, r=s.reasoning, l=s.length, t=s.tone, st=s.summary_style,
+                        fmt=(s.structured, s.diagrams),
                         ws=s.web_search, x=normalize(p.text), n=self.memory.user_name,
                         h=history_fp)
 
@@ -90,7 +91,8 @@ class Assistant:
 
     def build_messages(self, p: Prepared, s: Settings) -> list[dict]:
         words, _ = self._budget(s, s.model)
-        system = prompts.system_prompt(p.feature, self.memory.persona_line(), words, s.tone, s.summary_style)
+        system = prompts.system_prompt(p.feature, self.memory.persona_line(), words, s.tone, s.summary_style,
+                                       structured=s.structured, diagrams=s.diagrams)
         history = self.memory.context_messages(include_history=p.feature in ("qa", "create"))
         user = p.text if p.feature != "summarize" else f"Text to summarize:\n\"\"\"\n{p.text}\n\"\"\""
         return [{"role": "system", "content": system}, *history, {"role": "user", "content": user}]

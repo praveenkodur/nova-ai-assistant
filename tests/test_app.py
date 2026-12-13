@@ -40,7 +40,11 @@ def fake_create(self, **p):
         return NS(choices=[NS(message=NS(content=json.dumps(data), executed_tools=None), finish_reason="stop")],
                   usage=_usage())
     if p.get("stream"):
-        words = f"Answer to: {user[:40]}".split(" ")
+        text = f"Answer to: {user[:40]}"
+        if "table" in user.lower():
+            text = ("**Summary.**\n\n## Data\n| Year | Sites |\n|---|---|\n| 2022 | 10 |\n| 2023 | 25 |\n| 2024 | 50 |\n\n"
+                    "```mermaid\nA[Camera (CCTV)] --> B{Violation?}\n```\n\n### Key takeaways\n- Growth")
+        words = text.split(" ")
         chunks = [NS(choices=[NS(delta=NS(content=w + " "), finish_reason=None)], usage=None, x_groq=None) for w in words]
         chunks.append(NS(choices=[NS(delta=NS(content=None), finish_reason="stop")], usage=None, x_groq=NS(usage=_usage())))
         return iter(chunks)
@@ -165,3 +169,14 @@ def test_debug_console_and_new_chat(app):
     assert any("Debug console" in e.label for e in app.expander)
     [b for b in app.sidebar.button if b.label == "New chat"][0].click().run()
     assert app.session_state.messages == [] and app.session_state.memory.user_name is None
+
+
+def test_table_becomes_chart_and_mermaid_renders(app):
+    connect(app)
+    ask(app, "Show the rollout as a table")
+    assert not app.exception
+    assert len(app.get("arrow_vega_lite_chart")) + len(app.get("vega_lite_chart")) >= 1      # auto-chart drawn
+    assert app.get("mermaid_chart") or any("Diagram" in c.value for c in app.caption)
+    assert "No diagram type" not in html.unescape(" ".join(m.value for m in app.markdown))
+    system = [c for c in STATE["calls"] if c.get("stream")][-1]["messages"][0]["content"]
+    assert "## " in system and "Markdown table" in system

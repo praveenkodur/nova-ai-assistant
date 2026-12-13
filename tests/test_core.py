@@ -374,3 +374,66 @@ def test_trusted_domains():
     assert F.is_trusted("https://en.wikipedia.org/wiki/X") and F.is_trusted("https://www.cdc.gov/a")
     assert F.is_trusted("https://www.isro.gov.in/") and not F.is_trusted("https://randomblog.com/x")
     assert not F.is_trusted("https://notwikipedia.org.evil.com/")
+
+
+# ---------------------------------------------------------------- rich output (tables -> charts, Mermaid)
+from core import rich as R  # noqa: E402
+
+TABLE_MD = """## Sales
+| Year | Revenue (₹ Cr) | Margin % |
+|------|---:|---:|
+| 2021 | 1,200 | 12% |
+| 2022 | 1,450 | 13.5% |
+| 2023 | 1.9K | 15% |
+| **Total** | 4,550 | - |
+"""
+
+
+def test_table_to_chart_time_series():
+    (cd,) = R.charts_for(TABLE_MD)
+    assert cd.label == "Year" and cd.time_like and cd.default_kind == "Line"
+    assert list(cd.frame.index) == ["2021", "2022", "2023"]          # Total row dropped
+    assert cd.frame["Revenue (₹ Cr)"].tolist() == [1200, 1450, 1900]
+
+
+def test_share_table_is_donut_and_text_table_ignored():
+    md = "| Segment | Share |\n|---|---|\n| A | 40% |\n| B | 35% |\n| C | 25% |\n\n| Name | Role |\n|---|---|\n| x | y |\n| z | w |\n"
+    charts = R.charts_for(md)
+    assert len(charts) == 1 and charts[0].default_kind == "Donut"
+
+
+def test_category_bar_chart():
+    md = "| Model | Speed (tok/s) |\n|:--|--:|\n| A | 500 |\n| B | 1,200 |\n"
+    (cd,) = R.charts_for(md)
+    assert cd.default_kind == "Bar" and not cd.time_like
+
+
+@pytest.mark.parametrize("cell,value", [("₹1,200", 1200), ("12.5%", 12.5), ("3 Cr", 3e7), ("2.5M", 2.5e6),
+                                        ("-4", -4), ("abc", None), ("~40 km", 40), ("**15**", 15)])
+def test_parse_number(cell, value):
+    assert R.parse_number(cell) == value
+
+
+def test_mermaid_repairs():
+    code, ok = R.repair_mermaid("mermaid\nA[Start (v2)] --> B{Ok?}\nB -->|yes (go)| C(End)")
+    assert ok and code.startswith("flowchart TD") and 'A["Start (v2)"]' in code and '|"yes (go)"|' in code
+
+
+def test_mermaid_invalid_falls_back():
+    assert R.repair_mermaid("Just some text\nwith no diagram")[1] is False
+    assert R.repair_mermaid("")[1] is False
+
+
+def test_split_segments_and_stream_safe():
+    segs = R.split_segments("Intro\n```mermaid\nsequenceDiagram\nA->>B: hi\n```\nEnd")
+    assert [s.kind for s in segs] == ["markdown", "mermaid", "markdown"] and segs[1].valid
+    assert "```mermaid" not in R.stream_safe("x ```mermaid\ngraph")
+
+
+def test_structured_prompt_defaults():
+    s = Settings()
+    assert s.length == "Long" and s.structured and s.tone == "Professional"
+    sp = P.system_prompt("qa", "", 650, s.tone, s.summary_style)
+    assert "## " in sp and "Markdown table" in sp and "mermaid" in sp
+    assert "## " not in P.system_prompt("qa", "", 120)                          # short answers stay simple
+    assert "Do not include Mermaid" in P.system_prompt("qa", "", 650, diagrams=False)

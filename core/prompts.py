@@ -28,8 +28,8 @@ BASE = ("You are Nova, a precise and friendly AI assistant. {persona} "
 TASK = {
     "qa": "Answer the question directly in the first sentence, then add only the most useful detail. "
           "Stay under about {words} words.",
-    "create": "Write original, well-structured text on the user's topic in a {tone} tone, about {words} words. "
-              "Return only the text, no preamble.",
+    "create": "Write original, well-structured content on the user's topic in a {tone} tone, about {words} words. "
+              "Return only the content, no preamble.",
     "summarize": "Summarize the user's text as {style}. Use only facts in the text; keep names, numbers and "
                  "dates exactly. Stay under about {words} words. Do not add an introduction.",
 }
@@ -74,10 +74,37 @@ FACT_VERDICT = (
 )
 
 
-def system_prompt(feature: str, persona: str, words: int, tone: str = "", style: str = "") -> str:
+STRUCTURED_FORMAT = (
+    "FORMAT (professional report style, Markdown):\n"
+    "- Open with a one-sentence **bold** summary.\n"
+    "- Organise the body with `## ` headings and `### ` sub-headings.\n"
+    "- Use bullet points; numbered lists for steps. Bold the key terms. Keep paragraphs short.\n"
+    "- When the answer has numbers, comparisons, rankings, trends or statistics, include a Markdown table: "
+    "first column = labels, other columns = plain numbers only (units go in the header, e.g. 'Cost (₹ Cr)', "
+    "'Share (%)'). Do not mix text into numeric cells.\n"
+    "{diagram_rule}"
+    "- Finish with `### Key takeaways` (2-4 bullets)."
+)
+DIAGRAM_RULE = (
+    "- Only if a process, workflow or architecture is clearer as a picture, add ONE Mermaid diagram in a "
+    "```mermaid block. Strict syntax: first line `flowchart TD` (or `sequenceDiagram`); every node label in "
+    "double quotes, e.g. A[\"Collect data\"] --> B{\"Valid?\"}; edge labels like -->|\"yes\"|; no HTML, no "
+    "styles, no %%{init}, no parentheses outside quotes.\n"
+)
+NO_DIAGRAM_RULE = "- Do not include Mermaid or other diagram code.\n"
+
+
+def system_prompt(feature: str, persona: str, words: int, tone: str = "", style: str = "",
+                  structured: bool = True, diagrams: bool = True) -> str:
     task = TASK.get(feature, TASK["qa"]).format(words=words, tone=tone.lower(),
                                                 style=SUMMARY_STYLE_TEXT.get(style, "bullet points"))
-    return BASE.format(persona=persona) + "\n" + task
+    prompt = BASE.format(persona=persona) + "\n" + task
+    # Structured layout makes no sense for very short answers or one-line TL;DRs
+    if structured and words >= 200 and not (feature == "summarize" and style.startswith("TL;DR")):
+        prompt += "\n\n" + STRUCTURED_FORMAT.format(diagram_rule=DIAGRAM_RULE if diagrams else NO_DIAGRAM_RULE)
+    elif not diagrams:
+        prompt += "\n" + NO_DIAGRAM_RULE
+    return prompt
 
 
 # ---------- Auto mode: pick the feature from the text itself ----------

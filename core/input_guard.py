@@ -67,12 +67,17 @@ def looks_like_gibberish(text: str) -> bool:
 def find_typos(text: str) -> list[str]:
     if _SPELL is None:
         return []
-    # Skip names (Capitalised), acronyms, short words, words with digits
-    candidates = [w for w in WORD.findall(text) if len(w) > 3 and w.islower()]
+    # Skip names (Capitalised), acronyms and short words (groq, ppe...). A word only counts as a typo if the
+    # dictionary has a close correction for it, so domain terms (rollout, LangGraph, kubernetes) are left alone.
+    candidates = [w for w in WORD.findall(text) if len(w) >= 5 and w.islower()]
     if not candidates:
         return []
-    unknown = _SPELL.unknown(candidates)
-    return sorted(unknown)[:12]
+    typos = []
+    for w in sorted(_SPELL.unknown(candidates)):
+        fix = _SPELL.correction(w)
+        if fix and fix != w:
+            typos.append(w)
+    return typos[:12]
 
 
 def check(text: str, feature: str) -> GuardResult:
@@ -106,6 +111,6 @@ def check(text: str, feature: str) -> GuardResult:
     # Typo check only on short prompts (long pasted text is the user's content, not an instruction)
     if len(words) <= 60:
         typos = find_typos(cleaned)
-        if len(typos) >= 1 and len(typos) / max(1, len(words)) >= 0.08:
+        if len(typos) >= 2 or (typos and len(words) <= 4):
             result.typo_words = typos
     return result

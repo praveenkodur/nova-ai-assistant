@@ -36,7 +36,7 @@ MAX_RETRIES = 2                    # retries per model for temporary errors
 CACHE_MAX_ITEMS = 200
 CACHE_TTL_SECONDS = 60 * 60
 
-LENGTHS = {"Short": 80, "Medium": 200, "Long": 450}   # target words
+LENGTHS = {"Short": 120, "Medium": 300, "Long": 650}   # target words
 TONES = ["Professional", "Friendly", "Academic", "Persuasive", "Simple (ELI5)", "Creative"]
 SUMMARY_STYLES = ["Bullet points", "One paragraph", "TL;DR (1 line)", "Key takeaways + action items"]
 
@@ -55,13 +55,16 @@ class Settings:
     """What the user picked in the sidebar."""
     model: str = PREFERRED_MODELS[0]
     reasoning: str = "low"          # low = fewest tokens
-    length: str = "Medium"
+    length: str = "Long"            # default: detailed answers
     temperature: float = 0.5
-    tone: str = TONES[0]
+    tone: str = TONES[0]            # Professional
     summary_style: str = SUMMARY_STYLES[0]
     auto_fix: bool = True           # fix typos / vague prompts
     use_cache: bool = True
     web_search: bool = True         # Groq browser_search for fact-checking
     stream: bool = True
     debug: bool = False
+    structured: bool = True         # headings, sub-headings, bullets, tables
+    auto_charts: bool = True        # draw charts from numeric tables
+    diagrams: bool = True           # allow Mermaid diagrams
     request_timeout: int = REQUEST_TIMEOUT

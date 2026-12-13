@@ -12,6 +12,12 @@ A production-style AI assistant built with **Streamlit** and **Groq**. Each user
 
 ## Highlights
 
+- **Structured, professional answers by default**: long-form answers with a bold summary, `##` headings,
+  `###` sub-headings, bullet points, tables and a *Key takeaways* section (toggle *Structured output*).
+- **Auto-charts**: any table with numbers in an answer is also drawn as an interactive chart. It picks line
+  for years, quarters or months, bar for categories and donut for percentage shares, and you can switch the chart type or series.
+- **Safe diagrams**: Mermaid diagrams are repaired (missing diagram type, unquoted labels) and drawn
+  natively; if a diagram still can't be drawn, its source is shown instead of an error.
 - **Error detector**: every failure (bad key, retired model, rate limit, daily quota, timeout, network, server
   error, context too long, malformed JSON, broken stream, empty answer, gibberish input…) becomes a clear
   message with a fix hint and, where useful, a **Retry** button. Details are in `core/errors.py`.
@@ -33,6 +39,7 @@ A production-style AI assistant built with **Streamlit** and **Groq**. Each user
 ```
 app.py              Streamlit UI
 ui_style.py         CSS + HTML helpers (all text HTML-escaped)
+ui_render.py        draws answers: Markdown, Mermaid diagrams, auto-charts (Altair)
 core/
   config.py         settings, models, limits, timeouts, trusted domains
   errors.py         error catalogue + classifier (Groq SDK, network, parsing)
@@ -42,9 +49,10 @@ core/
   memory.py         session name + conversation memory with compression
   cache.py          LRU + TTL response cache
   factcheck.py      Wikipedia evidence, trusted-domain check, verdicts
-  prompts.py        prompts for each feature + auto-routing
+  prompts.py        prompts for each feature + structured format + auto-routing
+  rich.py           table detection -> chart data, Mermaid repair/validation
   logger.py         console + in-app logging with key redaction
-tests/              74 tests (unit + full UI tests with a mocked Groq API)
+tests/              90 tests (unit + full UI tests with a mocked Groq API)
 .streamlit/config.toml   theme
 ```
 

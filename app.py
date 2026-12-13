@@ -10,6 +10,7 @@ from datetime import datetime
 
 import streamlit as st
 
+import ui_render
 import ui_style as ui
 from core import prompts
 from core.assistant import Assistant, fact_check_markdown
@@ -21,6 +22,7 @@ from core.factcheck import wikipedia_reachable
 from core.llm import LLMClient, LLMResult
 from core.logger import MemoryHandler, get_logger
 from core.memory import SessionMemory
+from core.rich import stream_safe
 
 st.set_page_config(page_title=APP_NAME, page_icon="✨", layout="centered", initial_sidebar_state="expanded")
 st.markdown(ui.CSS, unsafe_allow_html=True)
@@ -103,7 +105,13 @@ with st.sidebar:
     models = ss.llm.available if ss.llm else PREFERRED_MODELS
     model = st.selectbox("Model", models, index=0, key="model",
                          help="If this model fails, the app automatically switches to the next one.")
-    length = st.segmented_control("Answer length", list(LENGTHS), default="Medium", key="length") or "Medium"
+    length = st.segmented_control("Answer length", list(LENGTHS), default="Long", key="length") or "Long"
+    structured = st.toggle("Structured output", True, key="structured",
+                           help="Professional layout: headings, sub-headings, bullet points, tables.")
+    auto_charts = st.toggle("Auto-charts from tables", True, key="auto_charts",
+                            help="Any table with numbers in an answer is also drawn as a chart.")
+    diagrams = st.toggle("Diagrams (Mermaid)", True, key="diagrams",
+                         help="Lets the AI add a flow diagram when a process is easier to see as a picture.")
     tone = st.selectbox("Writing tone (Create)", TONES, key="tone")
     summary_style = st.selectbox("Summary style", SUMMARY_STYLES, key="summary_style")
 
@@ -140,7 +148,8 @@ with st.sidebar:
 
 settings = Settings(model=model, reasoning=reasoning, length=length, temperature=temperature, tone=tone,
                     summary_style=summary_style, auto_fix=auto_fix, use_cache=use_cache, web_search=web_search,
-                    stream=stream, debug=debug, request_timeout=timeout)
+                    stream=stream, debug=debug, request_timeout=timeout, structured=structured,
+                    auto_charts=auto_charts, diagrams=diagrams)
 if ss.llm:
     ss.llm.timeout = timeout
 
@@ -186,7 +195,8 @@ def render_assistant(msg: dict, idx: int):
     if msg.get("factcheck"):
         render_factcheck(msg["factcheck"])
     elif msg.get("content"):
-        st.markdown(msg["content"])
+        ui_render.render_answer(msg["content"], key=msg["id"], charts=settings.auto_charts,
+                                diagrams=settings.diagrams)
 
     if msg.get("truncated"):
         st.caption("✂️ The answer hit the length limit. Choose a longer answer length for more.")
@@ -287,13 +297,18 @@ def handle(text: str, feat: str):
                 assistant.finish(p, reply["content"], settings, key, {**reply, "usage": fc["usage"]})
             else:
                 stream = assistant.answer_stream(p, settings, result, step)
-                with answer_box.container():
-                    if settings.stream:
-                        text_out = st.write_stream(stream)
-                    else:
-                        text_out = "".join(stream)
-                        st.markdown(text_out)
-                answer = result.text or (text_out if isinstance(text_out, str) else "")
+                text_out = ""
+                if settings.stream:
+                    last_draw = 0.0
+                    for piece in stream:                 # live preview; diagrams shown as code until finished
+                        text_out += piece
+                        if time.time() - last_draw > 0.08:
+                            answer_box.markdown(stream_safe(text_out) + " ▌")
+                            last_draw = time.time()
+                    answer_box.markdown(stream_safe(text_out))
+                else:
+                    text_out = "".join(stream)
+                answer = result.text or text_out
                 reply.update(content=answer, truncated=result.truncated,
                              meta={"model": result.model, "tokens": result.usage["total_tokens"],
                                    "estimated": result.usage.get("estimated", False), "latency": result.latency})
