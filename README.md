@@ -1,0 +1,83 @@
+# ✨ Nova AI Assistant
+
+A production-style AI assistant built with **Streamlit** and **Groq**. Each user brings their own Groq API key.
+
+| Feature | What it does |
+|---|---|
+| ✨ **Auto** | Reads your input and picks the right feature |
+| 💬 **Ask** | Question & answer with conversation memory |
+| 📝 **Summarize** | Bullets, paragraph, TL;DR or takeaways. Long documents are summarized in parts (map-reduce) |
+| ✍️ **Create** | Writes a paragraph on any topic in the tone you choose |
+| 🔎 **Fact-check** | Checks a claim against Wikipedia + live web search, and returns a verdict, confidence and cited sources marked *trusted* or *unverified* |
+
+## Highlights
+
+- **Error detector**: every failure (bad key, retired model, rate limit, daily quota, timeout, network, server
+  error, context too long, malformed JSON, broken stream, empty answer, gibberish input…) becomes a clear
+  message with a fix hint and, where useful, a **Retry** button. Details are in `core/errors.py`.
+- **Resilience**: retries with exponential backoff and `retry-after`, automatic **model fallback**, a per-call
+  timeout plus a total deadline per request, and parameters a model rejects are dropped and the request resent.
+- **Session memory**: remembers your **name** ("my name is…", "call me…") and the conversation **for this
+  session only**. Older turns are compressed into a short summary to save tokens. "Forget my name" works.
+- **Response cache**: identical requests are answered instantly with 0 tokens (LRU + 1-hour TTL, per session,
+  never shared between users).
+- **Prompt quality**: local typo and vagueness detection; only flagged prompts go to a small model that fixes
+  them, so clean prompts cost nothing extra. The app shows how it read your prompt.
+- **Token optimisation**: `reasoning_effort="low"` for GPT-OSS, hidden reasoning, per-length token caps, a
+  history token budget, a small helper model for side jobs, trimmed evidence, caching.
+- **Observability**: logs go to the console (Streamlit Cloud → *Manage app → Logs*) with API keys redacted. The
+  Debug console shows logs, token stats, memory, retries and the exact prompts sent.
+
+## Project layout
+
+```
+app.py              Streamlit UI
+ui_style.py         CSS + HTML helpers (all text HTML-escaped)
+core/
+  config.py         settings, models, limits, timeouts, trusted domains
+  errors.py         error catalogue + classifier (Groq SDK, network, parsing)
+  llm.py            Groq client: retries, fallback, deadlines, streaming, token accounting
+  assistant.py      pipeline: input → name → route → fix → cache → feature → memory
+  input_guard.py    empty / gibberish / too long / typos / vague prompt checks
+  memory.py         session name + conversation memory with compression
+  cache.py          LRU + TTL response cache
+  factcheck.py      Wikipedia evidence, trusted-domain check, verdicts
+  prompts.py        prompts for each feature + auto-routing
+  logger.py         console + in-app logging with key redaction
+tests/              74 tests (unit + full UI tests with a mocked Groq API)
+.streamlit/config.toml   theme
+```
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest -q                     # optional: runs all tests, no API key needed
+streamlit run app.py
+```
+
+Then paste your Groq key (free at https://console.groq.com/keys) in the sidebar and click **Connect**.
+
+## Deploy to Streamlit Community Cloud
+
+1. Push to GitHub:
+   ```bash
+   git init
+   git add .
+   git commit -m "Nova AI Assistant"
+   git branch -M main
+   git remote add origin https://github.com/<your-username>/nova-ai-assistant.git
+   git push -u origin main
+   ```
+2. Go to https://share.streamlit.io, sign in with GitHub, click **Create app**.
+3. Choose the repo, branch `main`, main file `app.py`. Under *Advanced settings* pick Python **3.11 or 3.12**.
+4. Click **Deploy**. Every `git push` redeploys automatically.
+
+No secrets are needed: users enter their own key, which stays in their browser session only.
+
+## Notes
+
+- Live web search for fact-checks uses Groq's built-in `browser_search` tool, which only works on
+  `openai/gpt-oss-120b` / `openai/gpt-oss-20b`. With other models, fact-checks use Wikipedia only.
+- Fact-checks are AI-assisted; open the cited sources for anything important.
