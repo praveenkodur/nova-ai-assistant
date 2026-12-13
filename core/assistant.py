@@ -233,7 +233,7 @@ FOLLOWUP = re.compile(r"\b(it|its|this|that|these|those|they|them|he|she|his|her
 
 
 def is_followup(text: str) -> bool:
-    return len(text.split()) <= 4 or bool(FOLLOWUP.search(text))
+    return len(text.split()) <= 2 or bool(FOLLOWUP.search(text))
 
 
 def _add_usage(total: dict, usage: dict):

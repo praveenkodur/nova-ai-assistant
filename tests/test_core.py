@@ -437,3 +437,31 @@ def test_structured_prompt_defaults():
     assert "## " in sp and "Markdown table" in sp and "mermaid" in sp
     assert "## " not in P.system_prompt("qa", "", 120)                          # short answers stay simple
     assert "Do not include Mermaid" in P.system_prompt("qa", "", 650, diagrams=False)
+
+
+# ---------------------------------------------------------------- analytics
+from core import analytics as AN  # noqa: E402
+
+
+def _events():
+    return [AN.make_event(1, "qa", True, "ok", False, "m", 500, 1, 2.0),
+            AN.make_event(2, "qa", True, "ok", True, "m", 0, 0, 0),
+            AN.make_event(3, "summarize", False, "ok", False, "m", 1500, 3, 4.0),
+            AN.make_event(4, "factcheck", False, "ok", False, "m", 2000, 2, 6.0),
+            AN.make_event(5, "create", False, "error", False, "", 0, 3, 1.0, "RATE_LIMIT")]
+
+
+def test_analytics_summary():
+    s = AN.summary(_events())
+    assert s["requests"] == 5 and s["tokens"] == 4000 and s["api_calls"] == 9
+    assert s["cache_hits"] == 1 and s["cache_rate"] == 20.0 and s["errors"] == 1
+    assert s["avg_latency"] == 4.0                       # cache hit + error excluded
+    assert s["by_feature"] == {"qa": 2, "summarize": 1, "create": 1, "factcheck": 1}
+
+
+def test_analytics_frames():
+    fc = AN.feature_counts(_events())
+    assert list(fc["Feature"]) == list(AN.FEATURE_NAMES.values()) and fc["Requests"].sum() == 5
+    tl = AN.timeline(_events())
+    assert tl["cumulative_tokens"].iloc[-1] == 4000 and list(tl["source"]) == ["Model", "Cache", "Model", "Model", "Error"]
+    assert AN.summary([])["requests"] == 0 and AN.timeline([]).empty

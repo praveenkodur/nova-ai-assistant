@@ -10,9 +10,10 @@ from datetime import datetime
 
 import streamlit as st
 
+import ui_dashboard
 import ui_render
 import ui_style as ui
-from core import prompts
+from core import analytics, prompts
 from core.assistant import Assistant, fact_check_markdown
 from core.cache import ResponseCache
 from core.config import (APP_NAME, APP_VERSION, LENGTHS, PREFERRED_MODELS, REQUEST_TIMEOUT, SUMMARY_STYLES, TONES,
@@ -43,6 +44,7 @@ def init_state():
     ss.health = {}
     ss.pending = None                             # (text, feature) waiting to run
     ss.last_request = None
+    ss.events = []                                # one entry per request, for the Analytics view
 
 
 init_state()
@@ -157,14 +159,20 @@ if ss.llm:
 # ====================================================================== header + metrics
 st.markdown(ui.hero(mem.user_name, APP_NAME), unsafe_allow_html=True)
 
+view = "chat"
 if ss.llm:
-    stats, cache = ss.llm.stats, ss.cache
-    lat = [m["meta"]["latency"] for m in ss.messages if m.get("meta") and not m["meta"].get("cached")]
+    summ = analytics.summary(ss.events)
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Requests", stats["requests"])
-    c2.metric("Tokens used", f"{stats['total_tokens']:,}")
-    c3.metric("Cache hits", cache.hits, help=f"≈{cache.tokens_saved:,} tokens saved")
-    c4.metric("Avg latency", f"{sum(lat) / len(lat):.1f}s" if lat else "–")
+    c1.metric("Requests", summ["requests"], help=f"{summ['api_calls']} Groq API calls")
+    c2.metric("Tokens used", f"{summ['tokens']:,}")
+    c3.metric("Cache hits", summ["cache_hits"], help=f"≈{ss.cache.tokens_saved:,} tokens saved")
+    c4.metric("Avg latency", f"{summ['avg_latency']:.1f}s" if summ["requests"] else "–")
+    view = st.segmented_control("View", ["chat", "analytics"], default="chat", key="view",
+                                format_func=lambda v: {"chat": "💬 Chat", "analytics": "📈 Analytics"}[v],
+                                label_visibility="collapsed") or "chat"
+    if view == "analytics":
+        ui_dashboard.render(ss.events, ss.llm.stats, ss.cache.tokens_saved)
+        st.stop()
 
 feature_keys = list(prompts.FEATURES)
 feature = st.segmented_control("Feature", feature_keys, format_func=lambda k: prompts.FEATURES[k]["label"],
@@ -272,6 +280,7 @@ def handle(text: str, feat: str):
 
         answer_box = st.empty()
         result = LLMResult()
+        tokens_before, calls_before = ss.llm.stats["total_tokens"], ss.llm.stats["requests"]
         try:
             p = assistant.prepare(text, feat, settings, step)
             reply.update(feature=p.feature, auto_routed=p.auto_routed, notices=list(p.notices))
@@ -327,6 +336,15 @@ def handle(text: str, feat: str):
                          retry=None if err.code.startswith("INPUT_") else (text, feat))
         answer_box.empty()
     ss.messages.append(reply)
+    meta = reply.get("meta") or {}
+    ss.events.append(analytics.make_event(
+        n=len(ss.events) + 1, feature=reply.get("feature", feat) if feat != "auto" or reply.get("auto_routed") else "qa",
+        auto=feat == "auto", status="error" if reply.get("error") else "ok", cached=bool(meta.get("cached")),
+        model=meta.get("model", ""), tokens=ss.llm.stats["total_tokens"] - tokens_before,
+        api_calls=ss.llm.stats["requests"] - calls_before,
+        latency=0 if meta.get("cached") else (meta.get("latency") or round(time.time() - t0, 2)),
+        error_code=(reply.get("error") or {}).get("code", "")))
+    log.info("Event: %s", ss.events[-1])
     ss.last_request = {"feature": feat, "time": datetime.now().isoformat(timespec="seconds")}
     st.rerun()
 

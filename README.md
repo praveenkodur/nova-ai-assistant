@@ -31,6 +31,9 @@ A production-style AI assistant built with **Streamlit** and **Groq**. Each user
   them, so clean prompts cost nothing extra. The app shows how it read your prompt.
 - **Token optimisation**: `reasoning_effort="low"` for GPT-OSS, hidden reasoning, per-length token caps, a
   history token budget, a small helper model for side jobs, trimmed evidence, caching.
+- **📈 Analytics view**: KPIs and charts for requests, tokens (per request + running total), latency
+  (with average line), cache hit rate, requests and tokens per feature (summaries, fact-checks, paragraphs, Q&A), errors
+  by type, and a downloadable request log.
 - **Observability**: logs go to the console (Streamlit Cloud → *Manage app → Logs*) with API keys redacted. The
   Debug console shows logs, token stats, memory, retries and the exact prompts sent.
 
@@ -39,6 +42,7 @@ A production-style AI assistant built with **Streamlit** and **Groq**. Each user
 ```
 app.py              Streamlit UI
 ui_style.py         CSS + HTML helpers (all text HTML-escaped)
+ui_dashboard.py     Analytics view (Altair charts)
 ui_render.py        draws answers: Markdown, Mermaid diagrams, auto-charts (Altair)
 core/
   config.py         settings, models, limits, timeouts, trusted domains
@@ -50,9 +54,10 @@ core/
   cache.py          LRU + TTL response cache
   factcheck.py      Wikipedia evidence, trusted-domain check, verdicts
   prompts.py        prompts for each feature + structured format + auto-routing
+  analytics.py      per-request events + summaries for the dashboard
   rich.py           table detection -> chart data, Mermaid repair/validation
   logger.py         console + in-app logging with key redaction
-tests/              90 tests (unit + full UI tests with a mocked Groq API)
+tests/              93 tests (unit + full UI tests with a mocked Groq API)
 .streamlit/config.toml   theme
 ```
 

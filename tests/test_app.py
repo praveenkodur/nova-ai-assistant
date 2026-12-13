@@ -180,3 +180,34 @@ def test_table_becomes_chart_and_mermaid_renders(app):
     assert "No diagram type" not in html.unescape(" ".join(m.value for m in app.markdown))
     system = [c for c in STATE["calls"] if c.get("stream")][-1]["messages"][0]["content"]
     assert "## " in system and "Markdown table" in system
+
+
+def test_analytics_view(app):
+    connect(app)
+    ask(app, "What is RAG?")
+    ask(app, "What is RAG?")                                      # cache hit
+    app.segmented_control(key="feature").set_value("summarize").run()
+    ask(app, "AI is changing construction. Sites use cameras. Safety improves. Costs fall. " * 3)
+    app.segmented_control(key="feature").set_value("factcheck").run()
+    ask(app, "The Great Wall of China is visible from space")
+    app.segmented_control(key="feature").set_value("create").run()
+    ask(app, "Write a paragraph about AI in EPC projects")
+    STATE["fail"] = groq.AuthenticationError("bad", response=httpx.Response(401, request=REQ), body=None)
+    ask(app, "Write a paragraph about drones on construction sites")
+    STATE["fail"] = None
+
+    ev = app.session_state.events
+    assert [e["feature"] for e in ev] == ["qa", "qa", "summarize", "factcheck", "create", "create"]
+    assert ev[1]["cached"] and ev[1]["tokens"] == 0 and ev[-1]["status"] == "error"
+    assert ev[3]["tokens"] == 100 and ev[3]["api_calls"] == 2               # web search + verdict
+
+    app.segmented_control(key="view").set_value("analytics").run()
+    assert not app.exception
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics["User requests"] == "6" and metrics["Summarizations"] == "1"
+    assert metrics["Fact-checks"] == "1" and metrics["Paragraphs created"] == "2" and metrics["Cache hits"] == "1"
+    charts = len(app.get("vega_lite_chart")) + len(app.get("arrow_vega_lite_chart"))
+    assert charts >= 6
+    assert not app.chat_input                                                # chat hidden in analytics view
+    app.segmented_control(key="view").set_value("chat").run()
+    assert app.chat_input and not app.exception
