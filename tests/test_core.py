@@ -465,3 +465,12 @@ def test_analytics_frames():
     tl = AN.timeline(_events())
     assert tl["cumulative_tokens"].iloc[-1] == 4000 and list(tl["source"]) == ["Model", "Cache", "Model", "Model", "Error"]
     assert AN.summary([])["requests"] == 0 and AN.timeline([]).empty
+
+
+def test_ensure_structure():
+    plain = "ML learns from data. It finds patterns. Models improve. It powers search."
+    out = R.ensure_structure(plain)
+    assert out.startswith("### Answer") and "- It finds patterns." in out
+    steps = R.ensure_structure("To deploy, first build. Then push it. Next create the service. Finally test it.")
+    assert "1. Then push it." in steps
+    assert R.ensure_structure("## Done\n- x") == "## Done\n- x" and R.ensure_structure("Short. Two.") == "Short. Two."

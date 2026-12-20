@@ -208,3 +208,28 @@ def charts_for(markdown: str) -> list[ChartData]:
         if cd is not None:
             out.append(cd)
     return out
+
+
+# ---------------------------------------------------------------------- formatting fallback
+STRUCTURE = re.compile(r"^\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s|\|)", re.M)
+STEP_WORDS = re.compile(r"\b(first|firstly|second|secondly|then|next|after that|finally|lastly|step)\b", re.I)
+
+
+def ensure_structure(text: str, title: str = "Answer") -> str:
+    """If the model replied with one plain block of text, turn it into a heading + summary + list.
+    Already-formatted answers (headings, bullets, numbered lists, tables) are returned unchanged."""
+    text = (text or "").strip()
+    if not text or STRUCTURE.search(text) or "```" in text:
+        return text
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", " ".join(text.split())) if s.strip()]
+    if len(sentences) < 3:
+        return text                                     # short answers read fine as they are
+    lead, rest = sentences[0], sentences[1:]
+    numbered = len(STEP_WORDS.findall(text)) >= 2
+    if numbered:
+        items = "\n".join(f"{i}. {s}" for i, s in enumerate(rest, 1))
+        section = "### Steps"
+    else:
+        items = "\n".join(f"- {s}" for s in rest)
+        section = "### Key points"
+    return f"### {title}\n\n**{lead}**\n\n{section}\n\n{items}"

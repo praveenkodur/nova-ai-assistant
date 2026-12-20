@@ -211,3 +211,21 @@ def test_analytics_view(app):
     assert not app.chat_input                                                # chat hidden in analytics view
     app.segmented_control(key="view").set_value("chat").run()
     assert app.chat_input and not app.exception
+
+
+def test_empty_input_warning_no_message(app):
+    connect(app)
+    ask(app, "    ")
+    assert "message was empty" in app.warning[0].value
+    assert app.session_state.messages == [] and not app.exception
+
+
+def test_answer_in_container_and_clear_chat(app):
+    connect(app)
+    ask(app, "My name is Ravi. Explain RAG briefly")
+    assert not app.exception
+    clear = [b for b in app.button if b.label == "Clear Chat"]
+    assert clear
+    clear[0].click().run()
+    assert app.session_state.messages == [] and app.session_state.memory.turns == []
+    assert app.session_state.memory.user_name == "Ravi"                  # name kept for the session

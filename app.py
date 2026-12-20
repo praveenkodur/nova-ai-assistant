@@ -23,7 +23,7 @@ from core.factcheck import wikipedia_reachable
 from core.llm import LLMClient, LLMResult
 from core.logger import MemoryHandler, get_logger
 from core.memory import SessionMemory
-from core.rich import stream_safe
+from core.rich import ensure_structure, stream_safe
 
 st.set_page_config(page_title=APP_NAME, page_icon="✨", layout="centered", initial_sidebar_state="expanded")
 st.markdown(ui.CSS, unsafe_allow_html=True)
@@ -200,11 +200,21 @@ def render_assistant(msg: dict, idx: int):
     for note in msg.get("notices", []):
         st.caption(note)
 
-    if msg.get("factcheck"):
-        render_factcheck(msg["factcheck"])
-    elif msg.get("content"):
-        ui_render.render_answer(msg["content"], key=msg["id"], charts=settings.auto_charts,
-                                diagrams=settings.diagrams)
+    if msg.get("factcheck") or msg.get("content"):
+        with st.container(border=True):            # every answer sits in its own formatted card
+            try:
+                if msg.get("factcheck"):
+                    render_factcheck(msg["factcheck"])
+                else:
+                    content = msg["content"]
+                    if settings.structured and msg.get("feature") in ("qa", "create", "summarize") and not msg.get("error"):
+                        content = ensure_structure(content)    # plain text -> heading + bullets / numbered list
+                    ui_render.render_answer(content, key=msg["id"], charts=settings.auto_charts,
+                                            diagrams=settings.diagrams)
+            except Exception as exc:               # a display problem must never crash the app
+                log.error("Render failed for message %s: %s", msg.get("id"), exc)
+                st.markdown(msg.get("content", ""))
+                st.caption("⚠️ Some formatting (chart or diagram) couldn't be shown for this answer.")
 
     if msg.get("truncated"):
         st.caption("✂️ The answer hit the length limit. Choose a longer answer length for more.")
@@ -349,6 +359,18 @@ def handle(text: str, feat: str):
     st.rerun()
 
 
+# Clear Chat button (main area, visible whenever there is a conversation)
+if ss.messages:
+    left, right = st.columns([4, 1])
+    n_q = sum(m["role"] == "user" for m in ss.messages)
+    left.caption(f"{n_q} question{'s' if n_q != 1 else ''} in this chat")
+    if right.button("Clear Chat", icon="🗑️", use_container_width=True, key="clear_chat_main"):
+        ss.messages, ss.pending = [], None
+        mem.turns, mem.summary = [], ""                 # forget the conversation, keep your name
+        log.info("Chat cleared")
+        st.toast("Chat cleared", icon="🗑️")
+        st.rerun()
+
 # Example prompts on an empty chat
 if not ss.messages and not ss.pending:
     examples = prompts.EXAMPLES.get(feature if feature != "auto" else "qa", [])
@@ -374,7 +396,11 @@ if ss.pending:
     ss.pending = None
     handle(text_in, feat_in)
 elif typed is not None:
-    handle(typed, feature)
+    if not typed.strip():                             # empty question: warn, send nothing, no crash
+        st.warning("Please type a question before sending — the message was empty.", icon="✏️")
+        log.info("Empty input ignored")
+    else:
+        handle(typed, feature)
 
 # ====================================================================== debug console
 if settings.debug:

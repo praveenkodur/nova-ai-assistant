@@ -37,6 +37,19 @@ A production-style AI assistant built with **Streamlit** and **Groq**. Each user
 - **Observability**: logs go to the console (Streamlit Cloud → *Manage app → Logs*) with API keys redacted. The
   Debug console shows logs, token stats, memory, retries and the exact prompts sent.
 
+## Assignment solutions
+
+Two short stand-alone scripts in `assignment/` map one-to-one to the assignment tasks:
+
+| File | Question | Run |
+|---|---|---|
+| `q1_error_handling.py` | Chatbot that never crashes: empty-input check, try-except for wrong key / no internet / timeout / rate limit, friendly messages | `python assignment/q1_error_handling.py` |
+| `q2_formatted_output.py` | Streamlit chat with headings, bullet points, numbered lists, answers in a bordered container, Clear Chat button | `streamlit run assignment/q2_formatted_output.py` |
+
+The same features are built into the main app: empty input is stopped with a warning, every error is caught
+and shown as a card, each answer sits in a bordered container, plain-text answers are reformatted with a
+heading plus bullets or numbered steps, and a **Clear Chat** button sits above the chat box.
+
 ## Project layout
 
 ```
@@ -57,7 +70,8 @@ core/
   analytics.py      per-request events + summaries for the dashboard
   rich.py           table detection -> chart data, Mermaid repair/validation
   logger.py         console + in-app logging with key redaction
-tests/              93 tests (unit + full UI tests with a mocked Groq API)
+assignment/         stand-alone solutions for the assignment questions
+tests/              109 tests (unit + full UI tests with a mocked Groq API)
 .streamlit/config.toml   theme
 ```
 
